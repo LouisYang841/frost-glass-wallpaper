@@ -1,0 +1,33 @@
+# build outputs
+build/
+*.apk
+*.apk.idsig
+*.idsig
+Frost-*.apk
+Frost.apk
+# local signing and SDK
+local.jks
+*.jks
+api35.jar
+android.jar
+platform.zip
+sdk.zip
+# experiments / backups / logs
+backup-*/
+Shot*.java
+*.cjs
+*.js
+*.json
+*.tsv
+*.log
+*.png
+*.jpg
+*_frames/
+# misc local
+headers
+urls
+testchunk
+thumb
+thumb.c
+integrate.cjs
+prepare.cjs
