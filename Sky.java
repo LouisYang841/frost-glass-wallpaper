@@ -12,7 +12,7 @@ import org.json.*;
 
 final class Sky {
  static final int LIVE=0,LOOP=1,MANUAL=2;
- static final long MIN=60000L,TTL=15*MIN;
+ static final long MIN=60000L,TTL=20*MIN;
  static final ExecutorService io=Executors.newSingleThreadExecutor();
  static final Set<String> pending=new HashSet<>();
  static final String URL_BASE="https://api.open-meteo.com/v1/forecast?";
@@ -72,8 +72,8 @@ final class Sky {
  static float[] map(JSONObject o)throws Exception{
   int code=o.getInt("weather_code");
   double mm=o.getDouble("rain")+o.getDouble("showers");
-  boolean wet=code>=51&&code<=67||code>=80&&code<=82||code>=95;
-  float rain=mm>0?(float)Math.min(1,.24+.66*Math.sqrt(mm)):wet?.27f:0;
+  boolean wet=mm>0&&(code>=51&&code<=67||code>=80&&code<=82||code>=95);
+  float rain=wet?(float)Math.min(1,.24+.66*Math.sqrt(mm)):0;
   if(wet){
    float min=code>=95?.9f:(code==65||code==67||code==82)?.82f:(code==63||code==81)?.55f:(code==53)?.38f:.26f;
    rain=Math.max(rain,min);
@@ -209,7 +209,7 @@ final class Sky {
  }
  static String source(SharedPreferences p){return p.getBoolean("follow",true)?"auto":p.getString("cityPos","");}
  static boolean usable(SharedPreferences p,long now){
-  return source(p).equals(p.getString("resultFor","-"))&&fresh(now,p.getLong("updated",0),TTL);
+  return !source(p).isEmpty()&&p.contains("mm")&&source(p).equals(p.getString("resultFor","-"))&&fresh(now,p.getLong("updated",0),TTL);
  }
  static synchronized void refresh(Context context,boolean foreground,boolean force){
   Context c=context.getApplicationContext();SharedPreferences p=prefs(c);
@@ -220,7 +220,7 @@ final class Sky {
   boolean locate=auto&&permitted&&(foreground||allowed(c,ACCESS_BACKGROUND_LOCATION));
   long now=System.currentTimeMillis();
   if(key.isEmpty()||auto&&!permitted||pending.contains(key))return;
-  if(p.getFloat("radNow",-1)<0||p.getString("radHourly","").isEmpty())force=true;
+  if(!p.contains("mm")&&!p.getBoolean("failed",false))force=true;
   if(!force&&key.equals(p.getString("attemptFor",""))&&
     fresh(now,p.getLong("attempt",0),p.getBoolean("failed",false)?5*MIN:15*MIN)
     &&!(locate&&!fresh(now,p.getLong("located",0),15*MIN)&&!p.getBoolean("triedLocation",false)))return;
@@ -264,6 +264,7 @@ final class Sky {
     float warm=warmAt(minute,sunrise,sunset,v[1]);
     String summary=String.format(Locale.CHINA,"%s · 云量 %d%% · 风速 %.1f km/h",
      v[0]>0?"有雨":v[1]>.8?"阴天":v[1]>.35?"多云":"晴",o.getInt("cloud_cover"),o.getDouble("wind_speed_10m"));
+    e.putFloat("mm",(float)(o.getDouble("rain")+o.getDouble("showers"))).putInt("code",o.getInt("weather_code"));
     e.putFloat("rain",v[0]).putFloat("cloud",v[1]).putFloat("wind",v[2]).putFloat("night",v[3])
      .putFloat("warm",warm).putInt("sunriseMin",sunrise).putInt("sunsetMin",sunset)
      .putInt("utcOffset",(int)offset).putLong("dayStart",dayStart)

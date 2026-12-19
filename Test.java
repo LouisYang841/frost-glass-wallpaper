@@ -7,6 +7,10 @@ import java.io.*;
 import java.nio.*;
 class Test {
  public static void main(String[] args)throws Exception{
+  for(String sample:new String[]{"0,0","0,0.2","61,0"}){
+   String[] fields=sample.split(",");
+   if(Sky.map(new org.json.JSONObject("{weather_code:"+fields[0]+",rain:"+fields[1]+",showers:0,cloud_cover:9,wind_speed_10m:8,is_day:1}"))[0]!=0)throw new AssertionError(sample);
+  }
   float[] wet=Sky.map(new org.json.JSONObject("{weather_code:61,rain:1,showers:0,cloud_cover:95,wind_speed_10m:14,is_day:0}"));
   if(wet[0]<.8f||wet[3]!=1)throw new AssertionError();
   if(args.length>0){
@@ -51,14 +55,14 @@ class Test {
    EGLSurface s=eglCreatePbufferSurface(d,cfg[0],new int[]{EGL_WIDTH,w,EGL_HEIGHT,h,EGL_NONE},0);
    eglMakeCurrent(d,s,s,c);
    Forest f=new Forest(null,w,h);
-   for(int i=0;i<10;i++){
+   for(int i=0;i<12;i++){
     if(i==1){f.mark(.34f,.45f,true);f.mark(.65f,.58f,false);}
-    f.style(i==5,.96f,.28f,.8f,i==6?1:0,i==8?.54f:i==7?.9f:0,1f);
+    f.style(i==5?1:i==10?.5f:0,.96f,.28f,.8f,i==6?1:0,i==8?.54f:i==7?.9f:0,1f);
     f.draw(1,i==2?2:0,.04f,0,i==3||i==7||i==8||i==9?0:i==4?.5f:1,i==3?0:i==4?.3f:i==8||i==9?.99f:i==7?.1f:1);
     glBindFramebuffer(GL_READ_FRAMEBUFFER,0);
     ByteBuffer b=ByteBuffer.allocateDirect(w*h*4);
     glReadPixels(0,0,w,h,GL_RGBA,GL_UNSIGNED_BYTE,b);
-    System.out.println("error "+glGetError());
+    if(glGetError()!=0)throw new AssertionError("GL");
     Bitmap bm=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);
     bm.copyPixelsFromBuffer(b);android.graphics.Matrix m=new android.graphics.Matrix();m.setScale(1,-1);
     Bitmap.createBitmap(bm,0,0,w,h,m,false).compress(Bitmap.CompressFormat.PNG,100,new FileOutputStream("build/"+w+i+".png"));

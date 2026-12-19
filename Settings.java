@@ -50,7 +50,7 @@ public class Settings extends Activity implements SharedPreferences.OnSharedPref
  LinearLayout content,liveGroup,loopGroup,manualGroup;
  RadioGroup modes;
  RadioButton modeLive,modeLoop,modeManual;
- Switch follow,daylight,doubleTap,grid,dark,wipe;
+ Switch follow,daylight,doubleTap,wipe;
  LinearLayout clockBox; SeekBar clockBar; TextView clockValue;
  EditText city;
  Button search,refresh,preview,permForeground,permBackground;
@@ -160,7 +160,7 @@ public class Settings extends Activity implements SharedPreferences.OnSharedPref
   TextView subtitle=text("实时天气 · 位置跟随 · 玻璃细节",13,SUB,false);subtitle.setPadding(0,dp(2),0,0);head.addView(subtitle);
   content.addView(head,new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,LinearLayout.LayoutParams.WRAP_CONTENT));
 
-  LinearLayout weather=card("天气","真实天气与光照由 Open-Meteo 提供（太阳高度、直射/散射辐射、云量），每 15 分钟更新；没有数据时自动回退到离线循环。");
+  LinearLayout weather=card("天气","真实天气来自 Open-Meteo，每 15 分钟更新。没有有效数据时暂停降雨。");
   modes=new RadioGroup(this);modes.setOrientation(RadioGroup.VERTICAL);
   modeLive=radio("真实天气");modeLoop=radio("离线循环");modeManual=radio("手动控制");
   modes.addView(modeLive);modes.addView(modeLoop);modes.addView(modeManual);
@@ -213,7 +213,7 @@ public class Settings extends Activity implements SharedPreferences.OnSharedPref
 
   clockBox=new LinearLayout(this);clockBox.setOrientation(LinearLayout.VERTICAL);clockBox.setPadding(0,dp(6),0,0);
   LinearLayout clockHead=new LinearLayout(this);clockHead.setOrientation(LinearLayout.HORIZONTAL);clockHead.setGravity(Gravity.CENTER_VERTICAL);
-  clockHead.addView(text("时间（手动昼夜）",15,INK,false),new LinearLayout.LayoutParams(0,LinearLayout.LayoutParams.WRAP_CONTENT,1));
+  clockHead.addView(text("光照时间",15,INK,false),new LinearLayout.LayoutParams(0,LinearLayout.LayoutParams.WRAP_CONTENT,1));
   clockValue=text(timeText(prefs.getInt("clock",720)),13,SUB,true);clockHead.addView(clockValue);
   clockBox.addView(clockHead);
   clockBar=new SeekBar(this);clockBar.setMax(95);clockBar.setProgress(prefs.getInt("clock",720)/15);
@@ -225,7 +225,7 @@ public class Settings extends Activity implements SharedPreferences.OnSharedPref
    public void onStartTrackingTouch(SeekBar bar){}
    public void onStopTrackingTouch(SeekBar bar){}
   });
-  clockBox.addView(clockBar,full());liveGroup.addView(clockBox);
+  clockBox.addView(clockBar,full());
 
   locStatus=text("",13,INK,false);locStatus.setPadding(0,dp(8),0,0);liveGroup.addView(locStatus);
   TextView locHint=text("「使用期间」授权时，桌面会沿用上次位置；「始终允许」才能在桌面离开设置页后自动跟随。坐标取整到约 10 公里。",12,SUB,false);
@@ -253,12 +253,13 @@ public class Settings extends Activity implements SharedPreferences.OnSharedPref
   manualGroup=new LinearLayout(this);manualGroup.setOrientation(LinearLayout.VERTICAL);
   addSeek(manualGroup,"雨量","amount",60);
   addSeek(manualGroup,"云量","cover",70);
-  dark=addSwitch(manualGroup,"夜间光线","dark",false);
+
   weather.addView(manualGroup);
+  weather.addView(clockBox);
   addCard(weather);
 
   LinearLayout glass=card("玻璃与动效","这些选项实时生效，用于调整磨砂玻璃、夹丝网格和手指倾斜的反馈。");
-  grid=addSwitch(glass,"夹丝网格","grid",false);
+  addSeek(glass,"夹丝网格强度（0% 关闭）","wire",prefs.getBoolean("grid",false)?86:0);
   addSeek(glass,"雾气浓度","frost",80);
   addSeek(glass,"玻璃高光","glare",56);
   addSeek(glass,"微风强度","breeze",50);
@@ -269,7 +270,7 @@ public class Settings extends Activity implements SharedPreferences.OnSharedPref
   addCard(glass);
 
   LinearLayout about=card("关于","");
-  TextView version=text("林间雾窗 1.8 · 玻璃与叶片素材来自 Hankz《夹丝磨砂玻璃》，保留原作者权利。",12,SUB,false);
+  TextView version=text("林间雾窗 1.9 · 玻璃与叶片素材来自 Hankz《夹丝磨砂玻璃》，保留原作者权利。",12,SUB,false);
   about.addView(version);
   TextView credit=text("天气数据：Open-Meteo.com · CC BY 4.0\nhttps://open-meteo.com",12,SUB,false);
   credit.setLinkTextColor(ACCENT);Linkify.addLinks(credit,Linkify.WEB_URLS);credit.setMovementMethod(LinkMovementMethod.getInstance());
@@ -315,11 +316,16 @@ public class Settings extends Activity implements SharedPreferences.OnSharedPref
  }
  void updateAll(){updateModeViews();updateClockVisibility();updateCity();updateLocation();updateWeather();}
  String timeText(int minute){minute=((minute%1440)+1440)%1440;return String.format(Locale.US,"%02d:%02d",minute/60,minute%60);}
- void updateClockVisibility(){if(clockBox!=null)clockBox.setVisibility(prefs.getBoolean("daylight",true)?View.GONE:View.VISIBLE);}
+ void updateClockVisibility(){
+  int mode=prefs.getInt("mode",Sky.LIVE);
+  boolean show=mode==Sky.MANUAL||(mode==Sky.LIVE&&!prefs.getBoolean("daylight",true));
+  clockBox.setVisibility(show?View.VISIBLE:View.GONE);
+ }
  void updateModeViews(){
   int mode=prefs.getInt("mode",Sky.LIVE);
   liveGroup.setVisibility(mode==Sky.LIVE?View.VISIBLE:View.GONE);
   loopGroup.setVisibility(mode==Sky.LOOP?View.VISIBLE:View.GONE);
+  updateClockVisibility();
   manualGroup.setVisibility(mode==Sky.MANUAL?View.VISIBLE:View.GONE);
  }
  void updateCity(){
@@ -344,10 +350,10 @@ public class Settings extends Activity implements SharedPreferences.OnSharedPref
   if(mode==Sky.LOOP){weatherStatus.setText("离线循环：约每 2 分钟一轮，晴天、降雨和雨后自动衔接。");return;}
   if(mode==Sky.MANUAL){weatherStatus.setText("手动控制：使用上面的雨量和云量，不联网。");return;}
   String key=Sky.source(prefs);
-  boolean current=!key.isEmpty()&&key.equals(prefs.getString("resultFor",""));
+  boolean current=Sky.usable(prefs,System.currentTimeMillis())&&(!key.equals("auto")||Sky.allowed(this,COARSE));
   String summary=prefs.getString("summary","");
   String error=prefs.getString("error","");
-  String busy=prefs.getString("busy","");
+
   long updated=prefs.getLong("updated",0);
   StringBuilder s=new StringBuilder();
   if(current&&!summary.isEmpty()){
@@ -355,8 +361,9 @@ public class Settings extends Activity implements SharedPreferences.OnSharedPref
    if(updated>0)s.append("\n上次更新：").append(new SimpleDateFormat("M月d日 HH:mm",Locale.CHINA).format(new Date(updated)));
    if(updated>0)s.append("\n日出 ").append(timeText(prefs.getInt("sunriseMin",360))).append(" · 日落 ").append(timeText(prefs.getInt("sunsetMin",1080)));
    if(updated>0)s.append("\n光照：直射 ").append(Math.round(prefs.getFloat("dniNow",0))).append(" · 散射 ").append(Math.round(prefs.getFloat("dhiNow",0))).append(" W/m²");
-  }else s.append("尚无当前位置的实时天气，桌面暂用离线循环。");
-  if(!busy.isEmpty())s.append("\n正在更新天气…");
+  }else s.append("暂无有效天气，桌面暂停降雨。");
+  if(current)s.append(String.format(Locale.CHINA,"\n降雨量 %.2f mm · 天气代码 %d",prefs.getFloat("mm",0),prefs.getInt("code",0)));
+  if(Sky.busy(key))s.append("\n正在更新天气…");
   if(!error.isEmpty())s.append("\n提示：").append(error);
   weatherStatus.setText(s.toString());
  }

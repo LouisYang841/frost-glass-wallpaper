@@ -26,33 +26,39 @@ public class Mist extends WallpaperService {
    if(mode==Sky.LIVE&&visible&&now>=nextSync){
     Sky.refresh(Mist.this,false,false);nextSync=now+30000;
    }
-   weather.update(SystemClock.elapsedRealtime());
-   float r=weather.rain,c=weather.cloud,w=.64f+.65f*c,n=0,warmTarget=0;
-   if(mode==Sky.MANUAL){
-    r=prefs.getInt("amount",60)*.01f;c=prefs.getInt("cover",70)*.01f;
-    w=.64f+.65f*r;n=prefs.getBoolean("dark",false)?1:0;
-   }else if(mode==Sky.LIVE){
-    boolean live=Sky.usable(prefs,System.currentTimeMillis())
-     &&(!prefs.getBoolean("follow",true)||Sky.allowed(Mist.this,android.Manifest.permission.ACCESS_COARSE_LOCATION));
-    if(live){
-     r=prefs.getFloat("rain",0);c=prefs.getFloat("cloud",0);w=prefs.getFloat("wind",.64f);
-     if(prefs.getBoolean("daylight",true)){n=prefs.getFloat("night",0);warmTarget=prefs.getFloat("warm",0);}
+   float r=0,c=.25f,w=.64f,n=0,warmTarget=0;
+   float[] phys=null;
+   boolean customClock=!prefs.getBoolean("daylight",true);
+   int clock=prefs.getInt("clock",720);
+   if(mode==Sky.LOOP){
+    weather.update(SystemClock.elapsedRealtime());
+    r=weather.rain;c=weather.cloud;w=.64f+.65f*c;
+   }else{
+    if(mode==Sky.MANUAL){
+     r=prefs.getInt("amount",60)*.01f;c=prefs.getInt("cover",70)*.01f;
+     w=.64f+.65f*r;
+    }else{
+     boolean live=Sky.usable(prefs,System.currentTimeMillis())
+       &&(!prefs.getBoolean("follow",true)||Sky.allowed(Mist.this,android.Manifest.permission.ACCESS_COARSE_LOCATION));
+     if(live){
+      r=prefs.getFloat("rain",0);c=prefs.getFloat("cloud",0);w=prefs.getFloat("wind",.64f);
+      phys=Sky.physical(prefs,customClock,clock);
+      if(!customClock){n=prefs.getFloat("night",0);warmTarget=prefs.getFloat("warm",0);}
+     }else if(!customClock){
+      clock=Sky.minuteOfDay(System.currentTimeMillis()/1000+prefs.getInt("utcOffset",0));
+      customClock=true;
+     }
+     if(r==0&&rain>0)rain=0;
     }
-    if(!prefs.getBoolean("daylight",true)){
-     int clock=prefs.getInt("clock",720);
+    if(mode==Sky.MANUAL||customClock){
      n=Sky.nightAt(clock);
      warmTarget=Sky.warmAt(clock,prefs.getInt("sunriseMin",360),prefs.getInt("sunsetMin",1080),c);
     }
    }
-   float[] phys=null;
-   if(mode==Sky.LIVE){
-    boolean manual=!prefs.getBoolean("daylight",true);
-    phys=Sky.physical(prefs,manual,prefs.getInt("clock",720));
-   }
    float mix=rain<0?1:1-(float)Math.exp(-dt*2);
    rain+=(r-rain)*mix;cloud+=(c-cloud)*mix;wind+=(w-wind)*mix;night+=(n-night)*mix;warm+=(warmTarget-warm)*mix;
    float strength=prefs.getInt("tilt",75)/75f;
-   forest.style(prefs.getBoolean("grid",false),prefs.getInt("frost",80)*.012f,
+   forest.style(prefs.getInt("wire",prefs.getBoolean("grid",false)?86:0)*.01f,prefs.getInt("frost",80)*.012f,
      prefs.getInt("glare",56)*.005f,wind*prefs.getInt("breeze",50)*.02f,night,warm,1f);
    if(phys!=null)forest.lighting(phys[0],phys[1],phys[2],phys[3],phys[4],phys[5],phys[6],phys[7],phys[8],phys[9],phys[10],phys[11],0f,0f,0f,phys[12]);
    forest.draw(time,dt,x*strength,y*strength,rain,cloud);

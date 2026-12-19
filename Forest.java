@@ -133,11 +133,11 @@ final class Forest {
  static final float[] RAD={0,1.35f,2.1f,1.75f,2.75f,2.2f,3.2f,2.65f,3.85f};
  float glare=.28f,wind=-1,warm=0,light=1;
  boolean physical;
- void style(boolean grid,float frost,float glare,float wind,float night,float warm,float light){
+ void style(float grid,float frost,float glare,float wind,float night,float warm,float light){
   this.glare=glare;this.wind=wind;this.warm=warm;this.light=light;this.physical=false;
   use(leaf);f("uPhysical",0f);v3("uSunColor",.96f,1.04f,.70f);v3("uSkyColor",1f,1f,1f);
   use(forest);v3("uBackdropLight",1f,1f,1f);
-  use(glass);f("uPhysical",0f);v3("uSunTint",.96f,.99f,.95f);v3("uSkyColor",1f,1f,1f);f("uWireOpacity",grid?.86f:0);f("uFrost",frost);f("uNight",night);f("uWarm",warm);f("uLight",light);
+  use(glass);f("uPhysical",0f);v3("uSunTint",.96f,.99f,.95f);v3("uSkyColor",1f,1f,1f);f("uWireOpacity",grid);f("uFrost",frost);f("uNight",night);f("uWarm",warm);f("uLight",light);
  }
  void lighting(float sunR,float sunG,float sunB,float skyR,float skyG,float skyB,
    float backR,float backG,float backB,float tintR,float tintG,float tintB,
