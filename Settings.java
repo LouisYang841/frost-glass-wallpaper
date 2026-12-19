@@ -55,7 +55,18 @@ public class Settings extends Activity implements SharedPreferences.OnSharedPref
  EditText city;
  Button search,refresh,preview,permForeground,permBackground;
  TextView cityInfo,locStatus,weatherStatus;
- SeekBar amount,cover,frost,glare,breeze,tilt;
+ final java.util.Map<String,SeekBar> glassBars=new java.util.LinkedHashMap<>();
+ void resetGlass(){
+  SharedPreferences.Editor e=prefs.edit();
+  for(Optics o:Optics.values())e.putInt(o.key,(o.initial-o.min)/o.step);
+  e.putInt("nightLamp",45).putInt("breeze",50).putBoolean("wipe",true).apply();
+  loading=true;
+  try{
+   for(String key:glassBars.keySet())glassBars.get(key).setProgress(prefs.getInt(key,0));
+   wipe.setChecked(true);
+  }finally{loading=false;}
+  Toast.makeText(this,"玻璃与动效已恢复默认",Toast.LENGTH_SHORT).show();
+ }
  int lastSide=-1;
 
  int dp(float v){return Math.round(getResources().getDisplayMetrics().density*v);}
@@ -102,15 +113,20 @@ public class Settings extends Activity implements SharedPreferences.OnSharedPref
   parent.addView(sw);return sw;
  }
  void addSeek(LinearLayout parent,String label,String key,int def){
+  addSeek(parent,label,key,def,null);
+ }
+ void addSeek(LinearLayout parent,String label,String key,int def,Optics opt){
+  int current=opt==null?prefs.getInt(key,def):opt.tick(prefs);
   LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);box.setPadding(0,dp(8),0,0);
   LinearLayout head=new LinearLayout(this);head.setOrientation(LinearLayout.HORIZONTAL);head.setGravity(Gravity.CENTER_VERTICAL);
   TextView name=text(label,15,INK,false);head.addView(name,new LinearLayout.LayoutParams(0,LinearLayout.LayoutParams.WRAP_CONTENT,1));
-  final TextView value=text(prefs.getInt(key,def)+"%",13,SUB,true);head.addView(value);
+  final TextView value=text(opt==null?current+"%":opt.show(current),13,SUB,true);head.addView(value);
   box.addView(head);
-  SeekBar bar=new SeekBar(this);bar.setMax(100);bar.setProgress(Math.max(0,Math.min(100,prefs.getInt(key,def))));
+  SeekBar bar=new SeekBar(this);bar.setMax(opt==null?100:opt.count());bar.setProgress(current);bar.setContentDescription(label);
+  if(opt!=null||key.equals("nightLamp")||key.equals("breeze"))glassBars.put(key,bar);
   bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
    public void onProgressChanged(SeekBar s,int progress,boolean fromUser){
-    value.setText(progress+"%");if(fromUser)prefs.edit().putInt(key,progress).apply();
+    value.setText(opt==null?progress+"%":opt.show(progress));if(fromUser)prefs.edit().putInt(key,progress).apply();
    }
    public void onStartTrackingTouch(SeekBar s){}
    public void onStopTrackingTouch(SeekBar s){}
@@ -258,19 +274,24 @@ public class Settings extends Activity implements SharedPreferences.OnSharedPref
   weather.addView(clockBox);
   addCard(weather);
 
-  LinearLayout glass=card("玻璃与动效","这些选项实时生效，用于调整磨砂玻璃、夹丝网格和手指倾斜的反馈。");
-  addSeek(glass,"夹丝网格强度（0% 关闭）","wire",prefs.getBoolean("grid",false)?86:0);
-  addSeek(glass,"雾气浓度","frost",80);
-  addSeek(glass,"玻璃高光","glare",56);
+  LinearLayout glass=card("玻璃与动效","前七项与原教程的调节范围一致。真实天气下，高光还会随日照强度变化。");
+  for(Optics o:Optics.values())addSeek(glass,o.label,o.key,0,o);
+  addSeek(glass,"夜间光源亮度","nightLamp",45);
   addSeek(glass,"微风强度","breeze",50);
-  addSeek(glass,"手指倾斜","tilt",75);
   wipe=addSwitch(glass,"划过时擦去雾气与雨水","wipe",true);
   TextView fpsNote=text("前台固定 30 FPS，触摸和静置一致；桌面不可见时暂停渲染。",12,SUB,false);
   fpsNote.setPadding(0,dp(8),0,0);glass.addView(fpsNote);
+  Button reset=button("恢复玻璃与动效默认值",false);
+  reset.setOnClickListener(v->new android.app.AlertDialog.Builder(this)
+    .setTitle("恢复默认值？")
+    .setMessage("将重置玻璃参数、夜间光源、微风和擦拭效果。城市、天气模式和时间设置会保留。")
+    .setNegativeButton("取消",null)
+    .setPositiveButton("恢复默认",(dialog,which)->resetGlass()).show());
+  glass.addView(reset,fullTop(12));
   addCard(glass);
 
   LinearLayout about=card("关于","");
-  TextView version=text("林间雾窗 1.9 · 玻璃与叶片素材来自 Hankz《夹丝磨砂玻璃》，保留原作者权利。",12,SUB,false);
+  TextView version=text("林间雾窗 1.12 · 玻璃与叶片素材来自 Hankz《夹丝磨砂玻璃》，保留原作者权利。",12,SUB,false);
   about.addView(version);
   TextView credit=text("天气数据：Open-Meteo.com · CC BY 4.0\nhttps://open-meteo.com",12,SUB,false);
   credit.setLinkTextColor(ACCENT);Linkify.addLinks(credit,Linkify.WEB_URLS);credit.setMovementMethod(LinkMovementMethod.getInstance());

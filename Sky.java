@@ -22,7 +22,7 @@ final class Sky {
  static JSONObject get(String url)throws Exception{
   HttpURLConnection h=(HttpURLConnection)new URL(url).openConnection();
   h.setConnectTimeout(9000);h.setReadTimeout(12000);
-  h.setRequestProperty("User-Agent","ForestGlass/1.3 Android");
+  h.setRequestProperty("User-Agent","ForestGlass/1.10 Android");
   try(InputStream s=h.getInputStream();ByteArrayOutputStream out=new ByteArrayOutputStream()){
    byte[] b=new byte[4096];int n;
    while((n=s.read(b))!=-1){out.write(b,0,n);if(out.size()>262144)throw new IOException();}
@@ -62,8 +62,8 @@ final class Sky {
  static JSONObject fetchRoot(String pos)throws Exception{
   String[] xy=pos.split(",");
   return get(URL_BASE+"latitude="+xy[0]+"&longitude="+xy[1]+
-    "&current=weather_code,rain,showers,cloud_cover,wind_speed_10m,is_day,shortwave_radiation,direct_normal_irradiance,diffuse_radiation"+
-    "&daily=sunrise,sunset&hourly=shortwave_radiation,direct_normal_irradiance,diffuse_radiation,cloud_cover"+
+    "&current=weather_code,rain,showers,cloud_cover,wind_speed_10m,is_day,shortwave_radiation_instant,direct_normal_irradiance_instant,diffuse_radiation_instant"+
+    "&daily=sunrise,sunset&hourly=shortwave_radiation_instant,direct_normal_irradiance_instant,diffuse_radiation_instant,cloud_cover"+
     "&timezone=auto&timeformat=unixtime&forecast_days=1");
  }
  static JSONObject fetch(String pos)throws Exception{
@@ -101,7 +101,9 @@ final class Sky {
   float glow=sun*.95f*(1f-c*.2f);
   return Math.max(0f,Math.min(1f,Math.max(base,glow)));
  }
- static float solarElevation(long utc,float lat,float lon){
+ static float solarElevation(long utc,float lat,float lon){return solar(utc,lat,lon)[0];}
+ // Geometric elevation and eastward component of the solar unit vector.
+ static float[] solar(long utc,float lat,float lon){
   double jd=utc/86400.0+2440587.5;
   double T=(jd-2451545.0)/36525.0;
   double L0=(280.46646+T*(36000.76983+T*0.0003032))%360;if(L0<0)L0+=360;
@@ -124,7 +126,8 @@ final class Sky {
   double H=(solarTime-12)*15;
   double sinE=Math.sin(Math.toRadians(lat))*Math.sin(decl)
    +Math.cos(Math.toRadians(lat))*Math.cos(decl)*Math.cos(Math.toRadians(H));
-  return (float)Math.toDegrees(Math.asin(Math.max(-1.0,Math.min(1.0,sinE))));
+  return new float[]{(float)Math.toDegrees(Math.asin(Math.max(-1.0,Math.min(1.0,sinE)))),
+   (float)(-Math.cos(decl)*Math.sin(Math.toRadians(H)))};
  }
  static float hourly(SharedPreferences p,String key,int minute){
   String s=p.getString(key,"");if(s.isEmpty())return -1;
@@ -166,33 +169,42 @@ final class Sky {
   if(rad<0||dni<0||dhi<0)return null;
   if(cloud<0)cloud=p.getFloat("cloud",0);
   if(cloud<0)cloud=0;
-  return physicalAt(lat,lon,utc,rad,dni,dhi,cloud,p.getInt("glare",56)*.005f);
+  return physicalAt(lat,lon,utc,rad,dni,dhi,cloud,Optics.GLARE.read(p));
  }
  static float[] physicalAt(float lat,float lon,long utc,float rad,float dni,float dhi,float cloud,float glareBase){
-  float elev=solarElevation(utc,lat,lon);
-  float sinE=(float)Math.max(0,Math.sin(Math.toRadians(elev)));
-  float directH=dni*sinE,total=directH+dhi;
-  float sunFrac=total>0?directH/total:0,skyFrac=total>0?dhi/total:0;
-  float brightness=Math.max(.35f,Math.min(1f,.35f+.65f*(float)Math.sqrt(total/300f)));
-  double AM=1.0/(Math.max(sinE,.01)+0.50572*Math.pow(Math.max(elev+6.07995,0.01),-1.6364));
-  double[] ks={.025,.07,.17};float[] sunRGB=new float[3];
-  for(int i=0;i<3;i++)sunRGB[i]=(float)Math.exp(-ks[i]*(AM-1));
-  float sunset=elev>=0?smooth((30-elev)/30f):smooth((elev+12)/12f);
+  float[] sun=solar(utc,lat,lon);
+  float elev=sun[0],sinE=(float)Math.max(0,Math.sin(Math.toRadians(elev)));
+  // Horizontal energy budget. Keep measured GHI and reconcile interpolation errors.
+  float direct=Math.max(0,dni)*sinE;
+  float total=direct+Math.max(0,dhi);
+  float fraction=total>0?direct/total:0;
+  float ghi=Math.max(0,rad);
   float c=Math.max(0,Math.min(1,cloud));
-  float[] clear={.35f,.55f,1f},over={.72f,.77f,.84f},warm={1f,.55f,.30f},nightSky={.015f,.03f,.07f};
-  float night=1-smooth((elev+12)/14f);
-  float[] out=new float[13];
-  float maxSun=Math.max(sunRGB[0],Math.max(sunRGB[1],sunRGB[2]));
+  float day=smooth((elev+9)/12);
+  float beam=smooth(elev/4)*fraction;
+  // Artistic exposure curve, not a conversion to display nits.
+  float exposure=(float)Math.sqrt(ghi/(ghi+240));
+  float skyPower=.48f*day+1.55f*exposure*(1-beam);
+  float sunPower=1.85f*beam*exposure;
+  double am=1/(sinE+.50572*Math.pow(Math.max(0,elev)+6.07995,-1.6364));
+  float warmth=smooth((21-elev)/21)*day*(1-.83f*c);
+  float[] clear={.52f,.72f,1f},over={.86f,.91f,.98f},warm={1.5f,.69f,.32f};
+  float[] night={.13f,.24f,.55f};
+  double[] extinction={0,.046,.138};
+  float[] out=new float[17];
+  out[16]=(1-smooth((elev+7)/8))*(1-.35f*c);
   for(int i=0;i<3;i++){
-   float base=clear[i]+(over[i]-clear[i])*c;
-   float skyRGB=base+(warm[i]-base)*(sunset*.7f);
-   out[i]=sunRGB[i]*sunFrac*brightness*2f*(1-night);
-   float daySky=skyRGB*skyFrac*brightness*2f;
-   out[3+i]=daySky*(1-night)+nightSky[i]*night;
-   out[6+i]=out[3+i]*.9f+out[i]*.4f;
-   out[9+i]=sunRGB[i]/maxSun;
+   float tint=(float)Math.exp(-extinction[i]*Math.max(0,am-1));
+   float sky=clear[i]+(over[i]-clear[i])*c;
+   sky+=(warm[i]-sky)*warmth;
+   out[i]=sunPower*tint;
+   out[3+i]=sky*skyPower+night[i]*(1-day);
+   out[6+i]=out[3+i]*.91f+out[i]*.42f;
+   out[9+i]=tint;
   }
-  out[12]=glareBase*(.15f+.85f*sunFrac)*brightness;
+  out[12]=glareBase*beam*exposure*1.05f;
+  // Compress the visible solar arc into the pane, east on the left.
+  out[13]=-.43f*sun[1];out[14]=.36f*sinE;out[15]=1;
   return out;
  }
  static float nightAt(int minute){
@@ -209,7 +221,7 @@ final class Sky {
  }
  static String source(SharedPreferences p){return p.getBoolean("follow",true)?"auto":p.getString("cityPos","");}
  static boolean usable(SharedPreferences p,long now){
-  return !source(p).isEmpty()&&p.contains("mm")&&source(p).equals(p.getString("resultFor","-"))&&fresh(now,p.getLong("updated",0),TTL);
+  return !source(p).isEmpty()&&p.getBoolean("instant",false)&&source(p).equals(p.getString("resultFor","-"))&&fresh(now,p.getLong("updated",0),TTL);
  }
  static synchronized void refresh(Context context,boolean foreground,boolean force){
   Context c=context.getApplicationContext();SharedPreferences p=prefs(c);
@@ -220,7 +232,7 @@ final class Sky {
   boolean locate=auto&&permitted&&(foreground||allowed(c,ACCESS_BACKGROUND_LOCATION));
   long now=System.currentTimeMillis();
   if(key.isEmpty()||auto&&!permitted||pending.contains(key))return;
-  if(!p.contains("mm")&&!p.getBoolean("failed",false))force=true;
+  if(!p.contains("instant")&&!p.getBoolean("failed",false))force=true;
   if(!force&&key.equals(p.getString("attemptFor",""))&&
     fresh(now,p.getLong("attempt",0),p.getBoolean("failed",false)?5*MIN:15*MIN)
     &&!(locate&&!fresh(now,p.getLong("located",0),15*MIN)&&!p.getBoolean("triedLocation",false)))return;
@@ -264,18 +276,18 @@ final class Sky {
     float warm=warmAt(minute,sunrise,sunset,v[1]);
     String summary=String.format(Locale.CHINA,"%s · 云量 %d%% · 风速 %.1f km/h",
      v[0]>0?"有雨":v[1]>.8?"阴天":v[1]>.35?"多云":"晴",o.getInt("cloud_cover"),o.getDouble("wind_speed_10m"));
-    e.putFloat("mm",(float)(o.getDouble("rain")+o.getDouble("showers"))).putInt("code",o.getInt("weather_code"));
+    e.putBoolean("instant",true).putFloat("mm",(float)(o.getDouble("rain")+o.getDouble("showers"))).putInt("code",o.getInt("weather_code"));
     e.putFloat("rain",v[0]).putFloat("cloud",v[1]).putFloat("wind",v[2]).putFloat("night",v[3])
      .putFloat("warm",warm).putInt("sunriseMin",sunrise).putInt("sunsetMin",sunset)
      .putInt("utcOffset",(int)offset).putLong("dayStart",dayStart)
      .putFloat("lat",(float)root.optDouble("latitude",Double.NaN))
      .putFloat("lon",(float)root.optDouble("longitude",Double.NaN))
-     .putFloat("radNow",(float)o.optDouble("shortwave_radiation",0))
-     .putFloat("dniNow",(float)o.optDouble("direct_normal_irradiance",0))
-     .putFloat("dhiNow",(float)o.optDouble("diffuse_radiation",0))
-     .putString("radHourly",hourlyCsv(root,"shortwave_radiation",offset,1f))
-     .putString("dniHourly",hourlyCsv(root,"direct_normal_irradiance",offset,1f))
-     .putString("dhiHourly",hourlyCsv(root,"diffuse_radiation",offset,1f))
+     .putFloat("radNow",(float)o.optDouble("shortwave_radiation_instant",0))
+     .putFloat("dniNow",(float)o.optDouble("direct_normal_irradiance_instant",0))
+     .putFloat("dhiNow",(float)o.optDouble("diffuse_radiation_instant",0))
+     .putString("radHourly",hourlyCsv(root,"shortwave_radiation_instant",offset,1f))
+     .putString("dniHourly",hourlyCsv(root,"direct_normal_irradiance_instant",offset,1f))
+     .putString("dhiHourly",hourlyCsv(root,"diffuse_radiation_instant",offset,1f))
      .putString("cloudHourly",hourlyCsv(root,"cloud_cover",offset,.01f))
      .putString("summary",summary).putLong("updated",System.currentTimeMillis()).putString("resultFor",key)
      .putBoolean("failed",false).putString("error",auto&&!found?"沿用上次位置":"");

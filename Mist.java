@@ -21,6 +21,17 @@ public class Mist extends WallpaperService {
   long last,nextSync;
   android.content.SharedPreferences prefs;
   float rain=-1,cloud,wind,night,warm;
+  long lightKey=Long.MIN_VALUE;
+  float[] cachedLight,shownLight;
+  float[] lighting(boolean manual,int clock){
+   long key=prefs.getLong("updated",0)*2000L+(manual?clock:1500);
+   key=key*53+Optics.GLARE.tick(prefs);
+   if(!manual)key+=System.currentTimeMillis()/60000L*100000;
+   if(key!=lightKey){
+    cachedLight=Sky.physical(prefs,manual,clock);lightKey=key;
+   }
+   return cachedLight;
+  }
   void render(float dt,long now){
    int mode=prefs.getInt("mode",Sky.LIVE);
    if(mode==Sky.LIVE&&visible&&now>=nextSync){
@@ -42,7 +53,7 @@ public class Mist extends WallpaperService {
        &&(!prefs.getBoolean("follow",true)||Sky.allowed(Mist.this,android.Manifest.permission.ACCESS_COARSE_LOCATION));
      if(live){
       r=prefs.getFloat("rain",0);c=prefs.getFloat("cloud",0);w=prefs.getFloat("wind",.64f);
-      phys=Sky.physical(prefs,customClock,clock);
+      phys=lighting(customClock,clock);
       if(!customClock){n=prefs.getFloat("night",0);warmTarget=prefs.getFloat("warm",0);}
      }else if(!customClock){
       clock=Sky.minuteOfDay(System.currentTimeMillis()/1000+prefs.getInt("utcOffset",0));
@@ -57,10 +68,17 @@ public class Mist extends WallpaperService {
    }
    float mix=rain<0?1:1-(float)Math.exp(-dt*2);
    rain+=(r-rain)*mix;cloud+=(c-cloud)*mix;wind+=(w-wind)*mix;night+=(n-night)*mix;warm+=(warmTarget-warm)*mix;
-   float strength=prefs.getInt("tilt",75)/75f;
-   forest.style(prefs.getInt("wire",prefs.getBoolean("grid",false)?86:0)*.01f,prefs.getInt("frost",80)*.012f,
-     prefs.getInt("glare",56)*.005f,wind*prefs.getInt("breeze",50)*.02f,night,warm,1f);
-   if(phys!=null)forest.lighting(phys[0],phys[1],phys[2],phys[3],phys[4],phys[5],phys[6],phys[7],phys[8],phys[9],phys[10],phys[11],0f,0f,0f,phys[12]);
+   float strength=Optics.TILT.read(prefs)/14f;
+   forest.style(Optics.WIRE.read(prefs),Optics.FROST.read(prefs),
+     Optics.GLARE.read(prefs),wind*prefs.getInt("breeze",50)*.02f,night,warm,1f);
+   forest.texture(Optics.BUMP.read(prefs),Optics.SCALE.read(prefs),Optics.REFRACT.read(prefs));
+   if(phys!=null){
+    if(shownLight==null||dt==0)shownLight=phys.clone();
+    for(int i=0;i<phys.length;i++)shownLight[i]+=(phys[i]-shownLight[i])*mix;
+    float[] p=shownLight;
+    forest.lighting(p[0],p[1],p[2],p[3],p[4],p[5],p[6],p[7],p[8],p[9],p[10],p[11],p[13],p[14],p[15],p[12]);
+   }else shownLight=null;
+   forest.lamp((phys==null?night:shownLight[16])*prefs.getInt("nightLamp",45)*.01f);
    forest.draw(time,dt,x*strength,y*strength,rain,cloud);
   }
   final Weather weather=new Weather(SystemClock.elapsedRealtime());

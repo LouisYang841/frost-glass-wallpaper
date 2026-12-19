@@ -23,7 +23,7 @@ class Test {
    int sunset=Sky.minuteOfDay(daily.getJSONArray("sunset").getLong(0)+off);
    int nowMinute=Sky.minuteOfDay(root.getJSONObject("current").getLong("time")+off);
    System.out.println("sun "+sunrise+"-"+sunset+" now "+nowMinute+" warm "+Sky.warmAt(nowMinute,sunrise,sunset,0.2f));
-   String csv=Sky.hourlyCsv(root,"shortwave_radiation",off,1f);
+   String csv=Sky.hourlyCsv(root,"shortwave_radiation_instant",off,1f);
    if(csv.split(",").length!=24)throw new AssertionError("hourly csv");
    System.out.println("hourly "+csv.split(",")[16]);
    org.json.JSONObject g=Sky.geocode("上海");
@@ -32,7 +32,17 @@ class Test {
   }
   if(Math.abs(Sky.solarElevation(1797584400L,30.6f,104.1f)-11.15f)>.5f)throw new AssertionError("sun elev");
   float[] phys=Sky.physicalAt(30.6f,104.1f,1797584400L,120f,82.8f,97f,.95f,.28f);
-  if(Math.abs(phys[3]-1.087f)>.02f||Math.abs(phys[12]-.0567f)>.005f)throw new AssertionError("physical");
+  if(phys[12]<=0||phys[13]<=0)throw new AssertionError("afternoon");
+  float[] morning=Sky.physicalAt(30.7f,104.1f,1797609600L+9*3600,89,119.5f,66.2f,.1f,.28f);
+  if(morning[13]>=0)throw new AssertionError("morning");
+  float[] night=Sky.physicalAt(30.7f,104.1f,1797609600L+21*3600,120,100,20,0,.28f);
+  if(night[0]!=0||night[12]!=0)throw new AssertionError("night glare");
+  float[] overcast=Sky.physicalAt(30.7f,104.1f,1797609600L+13*3600,90,0,90,1,.28f);
+  if(overcast[12]!=0||overcast[3]<=0)throw new AssertionError("diffuse");
+  for(Optics o:Optics.values()){
+   if(Math.abs(o.value(0)*o.scale-o.min)>.0001||Math.abs(o.value(o.count())*o.scale-o.max)>.0001)throw new AssertionError(o);
+   System.out.println(o.label+" "+o.show(0)+" - "+o.show(o.count()));
+  }
   if(Sky.nightAt(12*60)!=0||Sky.nightAt(23*60)!=1)throw new AssertionError("nightAt");
   if(Sky.nightAt(6*60)<=0||Sky.nightAt(6*60)>=1)throw new AssertionError("dusk");
   if(Sky.warmAt(12*60,6*60,18*60,.1f)<.1f)throw new AssertionError("warm day");

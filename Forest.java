@@ -108,7 +108,7 @@ final class Forest {
   use(leaf);f("uWind",.64f);f("uMaxDepth",2.65f);glUniform3f(loc("uLightDir"),-.269f,.281f,.921f);glUniform3f(loc("uCameraPos"),0,0,2.35f);
   f("uPhysical",0f);v3("uSunColor",.96f,1.04f,.70f);v3("uSkyColor",1f,1f,1f);
   use(forest);v3("uBackdropLight",1f,1f,1f);v3("uSkyColor",.5f,.6f,.7f);
-  use(glass);f("uPhysical",0f);v3("uSunTint",.96f,.99f,.95f);v3("uSkyColor",1f,1f,1f);
+  use(glass);v3("uFixedLightPos",-.92f,.96f,3.15f);f("uPhysical",0f);v3("uSunTint",.96f,.99f,.95f);v3("uSkyColor",1f,1f,1f);
  }
  void use(int p){glUseProgram(program=p);}
  int loc(String key){
@@ -133,24 +133,28 @@ final class Forest {
  static final float[] RAD={0,1.35f,2.1f,1.75f,2.75f,2.2f,3.2f,2.65f,3.85f};
  float glare=.28f,wind=-1,warm=0,light=1;
  boolean physical;
+ void texture(float bump,float scale,float refract){
+  use(glass);f("uBumpStrength",bump);f("uPebbleScale",scale);f("uRefract",refract);
+ }
  void style(float grid,float frost,float glare,float wind,float night,float warm,float light){
   this.glare=glare;this.wind=wind;this.warm=warm;this.light=light;this.physical=false;
-  use(leaf);f("uPhysical",0f);v3("uSunColor",.96f,1.04f,.70f);v3("uSkyColor",1f,1f,1f);
+  use(leaf);v3("uLightDir",-.269f,.281f,.921f);f("uPhysical",0f);v3("uSunColor",.96f,1.04f,.70f);v3("uSkyColor",1f,1f,1f);
   use(forest);v3("uBackdropLight",1f,1f,1f);
   use(glass);f("uPhysical",0f);v3("uSunTint",.96f,.99f,.95f);v3("uSkyColor",1f,1f,1f);f("uWireOpacity",grid);f("uFrost",frost);f("uNight",night);f("uWarm",warm);f("uLight",light);
  }
+ void lamp(float intensity){use(glass);f("uLamp",intensity);}
  void lighting(float sunR,float sunG,float sunB,float skyR,float skyG,float skyB,
    float backR,float backG,float backB,float tintR,float tintG,float tintB,
    float sx,float sy,float sz,float glare){
   this.glare=glare;this.physical=true;
-  use(leaf);f("uPhysical",1f);v3("uSunColor",sunR,sunG,sunB);v3("uSkyColor",skyR,skyG,skyB);glUniform3f(loc("uLightDir"),-.269f,.281f,.921f);
+  use(leaf);f("uPhysical",1f);v3("uSunColor",sunR,sunG,sunB);v3("uSkyColor",skyR,skyG,skyB);v3("uLightDir",sx,sy,sz);
   use(forest);v3("uBackdropLight",backR,backG,backB);v3("uSkyColor",skyR,skyG,skyB);
-  use(glass);f("uPhysical",1f);v3("uSunTint",tintR,tintG,tintB);v3("uSkyColor",skyR,skyG,skyB);glUniform3f(loc("uFixedLightPos"),-.92f,.96f,3.15f);f("uGlare",glare);
+  use(glass);f("uPhysical",1f);v3("uSunTint",tintR,tintG,tintB);v3("uSkyColor",skyR,skyG,skyB);v3("uFixedLightPos",sx,sy,sz);f("uGlare",glare);
  }
  void draw(float t,float dt,float x,float y,float rain,float cloud){
   use(leaf);f("uWind",wind<0?.64f+.65f*cloud:wind);
   use(glass);f("uRain",rain);f("uCloud",cloud);f("uGlare",physical?glare:glare*(1-.82f*cloud));
-  Matrix.setRotateM(model,0,-14*x,0,1,0);Matrix.rotateM(model,0,10*y,1,0,0);
+  Matrix.setRotateM(model,0,-14*x,0,1,0);Matrix.rotateM(model,0,10.08f*y,1,0,0);
   levels[0].bind();glClearColor(.004f,.018f,.009f,1);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
   setup(forest,quad,t);glDrawArrays(GL_TRIANGLE_STRIP,0,4);
   glEnable(GL_DEPTH_TEST);setup(leaf,leaves,t);glDrawElementsInstanced(GL_TRIANGLES,indexCount,GL_UNSIGNED_SHORT,0,instances);

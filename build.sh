@@ -1,7 +1,7 @@
 set -eu
 mkdir -p build/classes
 aapt package -f -M AndroidManifest.xml -S res -A assets -I api35.jar -F build/base.apk
-javac --release 8 -cp api35.jar -d build/classes Sky.java Weather.java Mist.java Forest.java Preview.java Settings.java
+javac --release 8 -cp api35.jar -d build/classes Optics.java Sky.java Weather.java Mist.java Forest.java Preview.java Settings.java
 d8 --min-api 29 --lib api35.jar --output build build/classes/local/louis/frost/*.class
 (cd build && aapt add base.apk classes.dex)
 zipalign -f 4 build/base.apk build/aligned.apk

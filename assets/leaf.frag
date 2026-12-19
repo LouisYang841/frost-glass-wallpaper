@@ -54,7 +54,7 @@ void main() {
   vec3 ambCol = mix(vec3(0.032, 0.072, 0.036), vec3(0.145, 0.215, 0.125), leftExposure) * uSkyColor;
 
   vec3 sunCol = uSunColor;
-  vec3 sssTint = albedo * vec3(1.42, 1.54, 0.54);
+  vec3 sssTint = (uPhysical > 0.5 ? uSunColor : vec3(1.0)) * albedo * vec3(1.42, 1.54, 0.54);
 
   vec3 specCol = uPhysical > 0.5 ? uSunColor : vec3(0.85, 0.94, 0.76);
   vec3 color = albedo * (ambCol + sunCol * wrapDiff * (0.44 + 0.42 * leftExposure))
@@ -65,7 +65,7 @@ void main() {
   color *= depthShade;
 
   float depthFog = smoothstep(0.85, 2.75, vRigDepth) * 0.28;
-  color = mix(color, vec3(0.045, 0.105, 0.052), depthFog);
+  color = mix(color, vec3(0.045, 0.105, 0.052) * uSkyColor, depthFog);
 
   float optDepth = clamp((vRigDepth - 0.025) / uMaxDepth, 0.0, 1.0);
   fragColor = vec4(color, optDepth);
