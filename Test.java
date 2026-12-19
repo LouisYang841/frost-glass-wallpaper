@@ -36,7 +36,7 @@ class Test {
   float[] morning=Sky.physicalAt(30.7f,104.1f,1797609600L+9*3600,89,119.5f,66.2f,.1f,.28f);
   if(morning[13]>=0)throw new AssertionError("morning");
   float[] night=Sky.physicalAt(30.7f,104.1f,1797609600L+21*3600,120,100,20,0,.28f);
-  if(night[0]!=0||night[12]!=0)throw new AssertionError("night glare");
+  if(night[16]!=1||morning[16]!=0||night[0]!=0||night[12]!=0)throw new AssertionError("night glare");
   float[] overcast=Sky.physicalAt(30.7f,104.1f,1797609600L+13*3600,90,0,90,1,.28f);
   if(overcast[12]!=0||overcast[3]<=0)throw new AssertionError("diffuse");
   for(Optics o:Optics.values()){

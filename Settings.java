@@ -291,7 +291,7 @@ public class Settings extends Activity implements SharedPreferences.OnSharedPref
   addCard(glass);
 
   LinearLayout about=card("关于","");
-  TextView version=text("林间雾窗 1.12 · 玻璃与叶片素材来自 Hankz《夹丝磨砂玻璃》，保留原作者权利。",12,SUB,false);
+  TextView version=text("林间雾窗 1.13 · 玻璃与叶片素材来自 Hankz《夹丝磨砂玻璃》，保留原作者权利。",12,SUB,false);
   about.addView(version);
   TextView credit=text("天气数据：Open-Meteo.com · CC BY 4.0\nhttps://open-meteo.com",12,SUB,false);
   credit.setLinkTextColor(ACCENT);Linkify.addLinks(credit,Linkify.WEB_URLS);credit.setMovementMethod(LinkMovementMethod.getInstance());

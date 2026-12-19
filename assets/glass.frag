@@ -23,6 +23,7 @@ uniform float uPebbleScale;
 uniform float uRefract;
 uniform float uGlare;
 uniform float uLamp;
+uniform float uNightMix;
 uniform vec3 uSunTint;
 uniform vec3 uSkyColor;
 uniform float uWireDensity;
@@ -698,6 +699,9 @@ void main() {
   // Distant sunlight in weather mode, local light in tutorial mode.
   vec3 V = normalize(uCameraPos - vWorldPos);
   vec3 L = normalize(uFixedLightPos - (uPhysical > 0.5 ? vec3(0.0) : vWorldPos));
+  if (uNightMix > 0.0) L = normalize(mix(L,normalize(vec3(-.92,.96,3.15)-vWorldPos),uNightMix));
+  float lampScale=sqrt(uLamp/0.45);
+  float glare=uGlare+0.0147*uNightMix*lampScale;
   vec3 H = normalize(L + V);
 
   float planeAlign = max(dot(Np, H), 0.0);
@@ -720,7 +724,7 @@ void main() {
 
     transmitted *= (1.0 - (wireCore * 0.36 + wireHalo * 0.065) * uWireOpacity);
 
-    float wireSpec = (uPhysical > 0.5 ? min(1.0,uGlare*4.0) : 1.0) * pow(max(dot(N_world, H), 0.0), 18.0) * (0.25 + 0.55 * litMask);
+    float wireSpec = (uPhysical > 0.5 ? min(1.0,uGlare*4.0+uNightMix*lampScale) : 1.0) * pow(max(dot(N_world, H), 0.0), 18.0) * (0.25 + 0.55 * litMask);
     vec3 wireBase = vec3(0.062, 0.092, 0.072) + wideScatter * 0.20;
     vec3 wireHighlight = vec3(0.56, 0.64, 0.58) * wireSpec;
     vec3 wireColor = (wireBase + wireHighlight) * (0.92 + 0.28 * wireNode);
@@ -748,8 +752,8 @@ void main() {
   float grazingEdge = pow(clamp(1.0 - max(dot(N_world, V), 0.0), 0.0, 1.0), 3.6);
   vec3 rimGlint = vec3(0.042, 0.068, 0.050) * grazingEdge * uBumpStrength * (1.0 - uFlatNormalMix);
 
-  vec3 glareTint = uSunTint;
-  vec3 specular = glareTint * uGlare * (
+  vec3 glareTint = mix(uSunTint,vec3(.865,.905,1.0),uNightMix);
+  vec3 specular = glareTint * glare * (
       specBroad * (0.14 + 0.96 * litMask) * (0.55 + 3.2 * fresnel)
     + specCrisp * (0.04 + 0.34 * litMask) * (0.85 + 4.2 * fresnel)
   ) + rimGlint;
@@ -758,17 +762,19 @@ void main() {
     vec3 waterN = normalize(T * clamp(rainGrad.x * 8.5, -0.85, 0.85) + B * clamp(rainGrad.y * 8.5, -0.85, 0.85) + Np);
     float dropSpec = pow(max(dot(waterN, H), 0.0), 76.0) * 0.55;
     float dropRim = smoothstep(0.008, 0.055, length(rainGrad)) * (0.03 + 0.08 * clamp(-rainGrad.y * 14.0, 0.0, 1.0));
-    specular += (uPhysical > 0.5 ? min(1.0,uGlare*5.0) : 1.0) * glareTint * (dropSpec + dropRim) * rainDropMask;
+    specular += (uPhysical > 0.5 ? min(1.0,uGlare*5.0+uNightMix*lampScale) : 1.0) * glareTint * (dropSpec + dropRim) * rainDropMask;
   }
 
-  float coreVeil = pow(litMask, 2.6) * uGlare * (0.035 + 0.045 * uFrost) * (1.0 - rainClear * 0.72);
+  float coreVeil = pow(litMask, 2.6) * glare * (0.035 + 0.045 * uFrost) * (1.0 - rainClear * 0.72);
   vec3 finalColor = transmitted * (1.0 - clamp(coreVeil * 0.20, 0.0, 0.20))
                   + specular
                   + vec3(0.84, 0.90, 0.84) * coreVeil;
 
   if (uPhysical > 0.5) {
     // Leaf and background passes already include the sky spectrum.
-    finalColor += 0.036 * uSkyColor * (0.80 + rainDropMask);
+    float skyLum=max(dot(uSkyColor,vec3(.2126,.7152,.0722)),.001);
+    vec3 classic=finalColor*mix(vec3(1.0),uSkyColor/skyLum,.55);
+    finalColor=mix(finalColor+.036*uSkyColor*(.80+rainDropMask),classic,uNightMix);
   } else {
     finalColor = mix(finalColor, finalColor*vec3(0.48,0.61,0.79)+vec3(0.008,0.015,0.025), uCloud);
     finalColor = mix(finalColor,finalColor*vec3(.12,.22,.46)+vec3(.003,.008,.024),uNight);
@@ -776,7 +782,7 @@ void main() {
     finalColor *= mix(0.70,1.0,uLight);
   }
   // A soft, cool reflection on the pane independent of the solar beam.
-  if (uLamp > 0.001) {
+  if (uPhysical < 0.5 && uLamp > 0.001) {
     vec3 lampL = normalize(vec3(-0.92,0.96,3.15)-vWorldPos);
     vec3 lampH = normalize(lampL+V);
     float halo = pow(max(dot(Np,lampH),0.0),52.0);

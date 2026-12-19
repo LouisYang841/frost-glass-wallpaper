@@ -192,7 +192,8 @@ final class Sky {
   float[] night={.13f,.24f,.55f};
   double[] extinction={0,.046,.138};
   float[] out=new float[17];
-  out[16]=(1-smooth((elev+7)/8))*(1-.35f*c);
+  // Fade to the original decorative night scene below the horizon.
+  out[16]=1-smooth((elev+6)/6);
   for(int i=0;i<3;i++){
    float tint=(float)Math.exp(-extinction[i]*Math.max(0,am-1));
    float sky=clear[i]+(over[i]-clear[i])*c;
@@ -201,6 +202,9 @@ final class Sky {
    out[3+i]=sky*skyPower+night[i]*(1-day);
    out[6+i]=out[3+i]*.91f+out[i]*.42f;
    out[9+i]=tint;
+   float oldSky=i==0?.015f:i==1?.03f:.07f;
+   out[3+i]+=(oldSky-out[3+i])*out[16];
+   out[6+i]+=(oldSky*.9f-out[6+i])*out[16];
   }
   out[12]=glareBase*beam*exposure*1.05f;
   // Compress the visible solar arc into the pane, east on the left.

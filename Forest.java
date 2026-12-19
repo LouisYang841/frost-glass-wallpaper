@@ -137,10 +137,14 @@ final class Forest {
   use(glass);f("uBumpStrength",bump);f("uPebbleScale",scale);f("uRefract",refract);
  }
  void style(float grid,float frost,float glare,float wind,float night,float warm,float light){
-  this.glare=glare;this.wind=wind;this.warm=warm;this.light=light;this.physical=false;
+  this.glare=glare;this.wind=wind;this.warm=warm;this.light=light;this.physical=false;nightScene(0,0);
   use(leaf);v3("uLightDir",-.269f,.281f,.921f);f("uPhysical",0f);v3("uSunColor",.96f,1.04f,.70f);v3("uSkyColor",1f,1f,1f);
   use(forest);v3("uBackdropLight",1f,1f,1f);
   use(glass);f("uPhysical",0f);v3("uSunTint",.96f,.99f,.95f);v3("uSkyColor",1f,1f,1f);f("uWireOpacity",grid);f("uFrost",frost);f("uNight",night);f("uWarm",warm);f("uLight",light);
+ }
+ void nightScene(float blend,float level){
+  use(leaf);f("uNightMix",blend);
+  use(glass);f("uNightMix",blend);f("uLamp",level);
  }
  void lamp(float intensity){use(glass);f("uLamp",intensity);}
  void lighting(float sunR,float sunG,float sunB,float skyR,float skyG,float skyB,

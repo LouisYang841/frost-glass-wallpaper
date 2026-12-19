@@ -78,7 +78,9 @@ public class Mist extends WallpaperService {
     float[] p=shownLight;
     forest.lighting(p[0],p[1],p[2],p[3],p[4],p[5],p[6],p[7],p[8],p[9],p[10],p[11],p[13],p[14],p[15],p[12]);
    }else shownLight=null;
-   forest.lamp((phys==null?night:shownLight[16])*prefs.getInt("nightLamp",45)*.01f);
+   float lamp=prefs.getInt("nightLamp",45)*.01f;
+   if(phys!=null)forest.nightScene(shownLight[16],lamp);
+   else forest.lamp(night*lamp);
    forest.draw(time,dt,x*strength,y*strength,rain,cloud);
   }
   final Weather weather=new Weather(SystemClock.elapsedRealtime());
